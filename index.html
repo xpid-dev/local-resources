@@ -25,7 +25,14 @@
 <main class="scene">
   <svg id="machine" viewBox="0 110 1280 560" role="img"
        aria-label="Animated diagram of a machine: an NVMe SSD, system RAM and a GPU card connected by buses; data flows along the buses while the model runs."></svg>
+  <aside class="explain" id="explain" hidden>
+    <button class="x" id="explain-x" title="Close" aria-label="Close explanation">×</button>
+    <h3><span class="sw" id="explain-sw"></span><span id="explain-h"></span></h3>
+    <p id="explain-p"></p>
+  </aside>
 </main>
+
+<nav class="legend" id="legend" aria-label="What each colour in the diagram means"></nav>
 
 <footer class="deck">
   <div class="ctrls" id="ctrls"></div>

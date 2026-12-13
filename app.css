@@ -161,3 +161,63 @@ body {
   .die-pulse { animation: none; opacity: .2; }
   .seg { transition: none; }
 }
+
+/* ------------------------------------------------------------- legend / key */
+.scene { position: relative; }
+.legend {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px;
+  padding: 2px 26px 0; flex: none;
+}
+.legend .lg {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-family: var(--mono); font-size: 12px; color: var(--ink-dim);
+  background: none; border: 1px solid transparent; border-radius: 999px;
+  padding: 5px 11px; cursor: pointer;
+}
+.legend .lg:hover { color: var(--ink); }
+.legend .lg[aria-pressed="true"] { color: var(--ink); border-color: var(--line); background: var(--panel); }
+.legend .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.sw-expert { background: var(--c-expert); } .sw-ple { background: var(--c-ple); }
+.sw-dense { background: var(--c-dense); } .sw-kv { background: var(--c-kv); }
+.sw-state { background: var(--c-state); } .sw-draft { background: var(--c-draft); }
+.sw-misc { background: var(--c-misc); }
+
+.explain {
+  position: absolute; left: 37%; top: 10px; z-index: 5;
+  width: min(330px, 30vw);
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 13px 34px 14px 16px;
+  backdrop-filter: blur(6px);
+}
+.explain h3 {
+  margin: 0 0 6px; display: flex; align-items: center; gap: 8px;
+  font-family: var(--mono); font-size: 12px; font-weight: 600;
+  letter-spacing: .05em; text-transform: uppercase; color: var(--ink);
+}
+.explain h3 .sw { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.explain p { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--ink-dim); }
+.explain .x {
+  position: absolute; top: 6px; right: 8px; padding: 2px 7px;
+  background: none; border: none; color: var(--ink-faint);
+  font-size: 15px; line-height: 1; cursor: pointer; border-radius: 6px;
+}
+.explain .x:hover { color: var(--ink); background: var(--panel-2); }
+
+/* highlight: dim every meter segment that isn't the selected colour */
+body[data-hl] .seg { opacity: .22; transition: opacity .25s; }
+body[data-hl="expert"] .seg[data-c="expert"],
+body[data-hl="ple"]    .seg[data-c="ple"],
+body[data-hl="dense"]  .seg[data-c="dense"],
+body[data-hl="kv"]     .seg[data-c="kv"],
+body[data-hl="state"]  .seg[data-c="state"],
+body[data-hl="draft"]  .seg[data-c="draft"],
+body[data-hl="misc"]   .seg[data-c="misc"] { opacity: 1; }
+
+@media (max-width: 900px) {
+  .explain { left: 24%; width: min(420px, 70vw); }
+}
+@media (max-width: 720px) {
+  .legend { padding: 2px 12px 0; }
+  .explain { left: 10px; top: 8px; }
+}

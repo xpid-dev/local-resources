@@ -400,10 +400,56 @@ function replay() {
   setTimeout(() => refresh(), 900);
 }
 
+/* ============================================================ legend / key */
+const LEGEND = [
+  ["expert", "Experts",
+    "The mixture-of-experts banks. Each layer holds 256 small feed-forward networks; per token a router fires the top 8 plus one shared expert, so only ~3.8B of 35B parameters run per token — the A3B. The whole bank is 32 GiB at NVFP4, but a token needs just a slice, so the engine caches hot experts in VRAM and streams the rest from RAM or SSD. That stream is the amber dots on the PCIe bus."],
+  ["ple", "PLE n-grams",
+    "PLE — per-layer n-gram embeddings. At layer 2 the model hashes the last three tokens into row indices and fetches 16 rows of 128 dims from a 160-million-row table (10.7 GiB as IQ4_NL). These are random reads, not streaming, so the table sits on NVMe and is read per token — or pinned whole in host RAM with PLE→RAM. The pale violet sliver in RAM is the read-ahead cache of rows just fetched."],
+  ["dense", "Dense weights",
+    "The layers every token runs: attention, norms, head and embedding. Only 2.4 GiB, but always needed — it lives in VRAM (or unified memory) and never streams."],
+  ["kv", "KV cache",
+    "Key/value cache: the per-token history the attention layers re-read. Grows linearly with context — 11 KiB per token at int8. When it no longer fits in VRAM it streams from pinned RAM, and the page warns you."],
+  ["state", "GDN state",
+    "Gated DeltaNet state: the recurrent memory of the linear-attention layers. Fixed size per slot — 64 MiB at fp32 — no matter how long the context gets. That is why a million-token context does not blow up the KV pool."],
+  ["draft", "Drafters",
+    "Speculative drafters (DFlash 2, MTP): small models that guess the next tokens; the main model verifies a whole window in one pass. They occupy a sliver of VRAM and buy tokens per second when the guess rate is high."],
+  ["misc", "Plumbing",
+    "The unglamorous bytes: OS reserve and CUDA graphs/arenas in RAM and VRAM — and on disk, the pack file itself. Not model semantics, but they must fit."],
+];
+let legendSel = "expert";
+function showExplain(k) {
+  const card = $("#explain");
+  if (!k) {
+    card.hidden = true;
+    delete document.body.dataset.hl;
+  } else {
+    legendSel = k;
+    const item = LEGEND.find(([key]) => key === k);
+    card.hidden = false;
+    $("#explain-h").textContent = item[1];
+    $("#explain-sw").className = "sw sw-" + item[0];
+    $("#explain-p").textContent = item[2];
+    document.body.dataset.hl = item[0];
+  }
+  $$("#legend .lg").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lg === legendSel)));
+}
+function renderLegend() {
+  $("#legend").innerHTML = LEGEND.map(([k, label]) =>
+    `<button class="lg" data-lg="${k}" aria-pressed="${k === legendSel}"><span class="sw sw-${k}"></span>${label}</button>`).join("");
+  $$("#legend .lg").forEach(b => b.addEventListener("click", () => {
+    const closing = !$("#explain").hidden && b.dataset.lg === legendSel;
+    showExplain(closing ? null : b.dataset-lg);
+  }));
+  $("#explain-x").addEventListener("click", () => showExplain(null));
+}
+
 /* ==================================================================== boot */
 $("#replay").addEventListener("click", replay);
 const qPhase = new URLSearchParams(location.search).get("phase");
 renderCtrls();
+renderLegend();
+if (window.innerWidth > 720) showExplain("expert");
 if (qPhase) { setPhase(qPhase); refresh(); }
 else {
   setPhase("load");
