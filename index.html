@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anatomy of a local run — Qwen4-35B-A3B on your hardware</title>
+<meta name="description" content="An interactive, first-principles visualization of how Qwen4-35B-A3B's weights, experts, n-gram table and KV cache move across SSD, RAM and VRAM — and what that costs in tokens per second. Grounded in the Basalt and Splash engine sources and 140+ measured community runs.">
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='1' y='1' width='6' height='6' fill='%23f0a638'/><rect x='9' y='1' width='6' height='6' fill='%23a78bfa'/><rect x='1' y='9' width='6' height='6' fill='%234ade80'/><rect x='9' y='9' width='6' height='6' fill='%232dd4bf'/></svg>">
+</head>
+<body>
+
+<div id="statusbar" role="status" aria-live="polite">
+  <span class="sb-item"><span class="sb-k">model</span> <b>Qwen4-35B-A3B</b></span>
+  <span class="sb-item" id="sb-machine"><span class="sb-k">machine</span> <b>—</b></span>
+  <span class="sb-item" id="sb-tps"><span class="sb-k">decode</span> <b>—</b></span>
+  <span class="sb-item" id="sb-bn"><span class="sb-k">bottleneck</span> <b>—</b></span>
+</div>
+
+<header class="hero">
+  <p class="kicker">An interactive teardown · Basalt (NVIDIA) &amp; Splash (Apple&nbsp;Silicon) · every number derived, every claim sourced</p>
+  <h1>Anatomy of a local run</h1>
+  <p class="lede">
+    Qwen4-35B-A3B is a 35-billion-parameter mixture-of-experts model with 3.8&nbsp;billion active
+    per token — plus a 20.5-billion-value n-gram table that lives mostly on your SSD.
+    This page shows where every kind of byte lives on your machine, how it moves on every
+    token of prefill and decode, and what your hardware choices cost in tokens per second.
+    Change anything; the model recomputes from first principles and checks itself against
+    140+ measured runs.
+  </p>
+  <div class="hero-chips" id="hero-chips"></div>
+  <div class="platform-toggle" role="tablist" aria-label="Platform">
+    <button role="tab" id="tab-nvidia" aria-selected="true" data-platform="nvidia">
+      <span class="pt-name">NVIDIA discrete GPU</span>
+      <span class="pt-sub">Basalt engine · VRAM + system RAM + NVMe</span>
+    </button>
+    <button role="tab" id="tab-apple" aria-selected="false" data-platform="apple">
+      <span class="pt-name">Apple Silicon</span>
+      <span class="pt-sub">Splash engine · unified memory + internal SSD</span>
+    </button>
+  </div>
+</header>
+
+<main>
+
+<!-- ============================================================ 1 · THE MODEL -->
+<section id="sec-model" class="section">
+  <h2><span class="sec-no">1</span> One model, five kinds of bytes</h2>
+  <p class="sec-lede">
+    Qwen4-35B-A3B (Apache-2.0) is not one blob of weights. Five kinds of bytes decide how fast it
+    runs — dense weights, routed experts, the n-gram table, the KV cache and the recurrent state —
+    plus drafters and a vision tower that ride along. The bar below is to scale; hover any slice
+    for its derivation.
+  </p>
+
+  <div class="pack-row" id="pack-row" role="radiogroup" aria-label="Weight pack"></div>
+
+  <figure class="anatomy">
+    <div class="stack-bar" id="stack-bar" aria-label="Component sizes, to scale"></div>
+    <figcaption id="stack-caption"></figcaption>
+  </figure>
+
+  <div class="model-cols">
+    <div class="panel" id="layer-panel">
+      <h3>The 40-layer stack</h3>
+      <p class="panel-note">
+        The text decoder repeats one four-layer pattern ten times: three Gated&nbsp;DeltaNet
+        layers (linear attention, fixed-size recurrent state) then one Qwen&nbsp;Sparse&nbsp;Attention
+        layer (the only layers that keep a KV cache). Every layer ends in the same MoE block:
+        256 routed experts, top-8, plus one shared expert. The n-gram table joins in at layer&nbsp;2.
+      </p>
+      <div class="layer-strip" id="layer-strip"></div>
+      <div class="layer-legend" id="layer-legend"></div>
+      <div class="layer-pattern">
+        <div class="lp"><b>3 GDN : 1 QSA</b>75% of layers skip the KV cache entirely; their state is a fixed 64 MiB per slot.</div>
+        <div class="lp"><b>Top-8 of 256</b>Each token activates 9 of 256 experts per layer — 3.8B of 35B params. The rest is cold storage that RAM can hold.</div>
+        <div class="lp"><b>PLE at layer 2</b>The n-gram table contributes once, early; 16 rows per token, read from wherever you keep 10.7 GiB.</div>
+        <div class="lp"><b>QSA budget 2048</b>The sparse-attention layers read at most 2,048 tokens per step — KV reads don't grow with context.</div>
+      </div>
+    </div>
+    <div class="panel" id="components-panel">
+      <h3>What each component does</h3>
+      <div id="component-list"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================= 2 · YOUR MACHINE -->
+<section id="sec-machine" class="section">
+  <h2><span class="sec-no">2</span> Your machine</h2>
+  <p class="sec-lede">
+    Pick a preset or type your own numbers. Bandwidths are vendor specs; if you have measured
+    yours, type the measured value — the estimate follows it.
+  </p>
+  <div class="machine-grid" id="machine-grid"></div>
+  <p class="fineprint" id="machine-note"></p>
+</section>
+
+<!-- ========================================================= 3 · PLACEMENT -->
+<section id="sec-placement" class="section">
+  <h2><span class="sec-no">3</span> Where everything lives</h2>
+  <p class="sec-lede" id="placement-lede"></p>
+
+  <div class="controls" id="controls"></div>
+
+  <div class="tiers-wrap">
+    <div class="tiers" id="tiers"></div>
+    <div class="load-log" id="load-log" aria-live="polite"></div>
+  </div>
+
+  <div class="warnings" id="warnings"></div>
+
+  <div class="policy-note" id="policy-note"></div>
+</section>
+
+<!-- ============================================================ 4 · STAGE -->
+<section id="sec-stage" class="section">
+  <h2><span class="sec-no">4</span> One query, end to end</h2>
+  <p class="sec-lede">
+    Follow a query through the machine. Particles are bytes, coloured by component;
+    a link glows as its bandwidth fills. The rose pulse marks the bottleneck — the tier
+    that sets your tokens per second.
+  </p>
+
+  <div class="stage-bar">
+    <div class="stage-modes" role="tablist" aria-label="Stage mode">
+      <button role="tab" data-mode="load" aria-selected="false">Load</button>
+      <button role="tab" data-mode="prefill" aria-selected="false">Prefill</button>
+      <button role="tab" data-mode="decode" aria-selected="true">Decode</button>
+    </div>
+    <div class="stage-opts">
+      <label class="chk"><input type="checkbox" id="stage-drafter" checked> speculative decoding (DFlash&nbsp;2)</label>
+      <label class="chk"><input type="checkbox" id="stage-particles" checked> particles</label>
+      <button id="stage-replay" class="btn-ghost" title="Restart the animation">⟲ replay</button>
+    </div>
+  </div>
+
+  <figure class="stage-figure">
+    <div class="stage" id="stage">
+      <svg id="stage-svg" viewBox="0 0 1160 600" role="img" aria-label="Data flow between SSD, RAM and VRAM">
+        <defs>
+          <linearGradient id="g-vram" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#1b2a4a"/><stop offset="1" stop-color="#131e36"/>
+          </linearGradient>
+          <linearGradient id="g-ram" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#182238"/><stop offset="1" stop-color="#121a2c"/>
+          </linearGradient>
+          <linearGradient id="g-ssd" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#141c2e"/><stop offset="1" stop-color="#101624"/>
+          </linearGradient>
+          <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <g id="stage-zones"></g>
+        <g id="stage-links"></g>
+        <g id="stage-particles-g"></g>
+        <g id="stage-labels"></g>
+      </svg>
+    </div>
+    <figcaption class="stage-caption" id="stage-caption"></figcaption>
+  </figure>
+
+  <div class="stage-readout" id="stage-readout"></div>
+</section>
+
+<!-- ============================================================ 5 · SPEED -->
+<section id="sec-speed" class="section">
+  <h2><span class="sec-no">5</span> The bill, per token</h2>
+  <p class="sec-lede">
+    Decode is a streaming problem: every token streams the active weights, the recurrent state
+    and a slice of KV past the compute units. The table below is the whole bill; the bars show
+    which tier is busiest. Estimates are calibrated to measured runs on the same card and the
+    measured range is drawn beside them.
+  </p>
+
+  <div class="speed-grid">
+    <div class="panel" id="traffic-panel">
+      <h3>Bytes moved per token <span class="h3-sub" id="traffic-mode-label"></span></h3>
+      <div class="table-wrap"><table id="traffic-table"></table></div>
+      <div class="table-total" id="traffic-total"></div>
+    </div>
+    <div class="panel" id="estimate-panel">
+      <h3>Estimates</h3>
+      <div id="estimate-cards"></div>
+      <div class="assumptions" id="assumptions"></div>
+    </div>
+  </div>
+
+  <div class="panels-2">
+    <div class="panel" id="ram-panel">
+      <h3>What if the RAM were different?</h3>
+      <p class="panel-note">Drag it. Experts move between VRAM, RAM and SSD, KV gets pushed around, and the estimate follows.</p>
+      <div class="scrub-row">
+        <input type="range" id="ram-scrub" min="4" max="128" step="1" aria-label="System RAM in GiB">
+        <output id="ram-scrub-val"></output>
+      </div>
+      <svg id="ram-chart" viewBox="0 0 560 240" role="img" aria-label="Decode tok/s versus RAM size"></svg>
+      <p class="fineprint" id="ram-chart-note"></p>
+    </div>
+    <div class="panel" id="slots-panel">
+      <h3>What if you ran more slots?</h3>
+      <p class="panel-note">Slots are concurrent requests. Each adds its KV and its 64&nbsp;MiB recurrent state, but batched windows share one weight read — aggregate throughput climbs, per-slot latency falls.</p>
+      <div class="scrub-row">
+        <input type="range" id="slots-scrub" min="1" max="64" step="1" aria-label="Running slots">
+        <output id="slots-scrub-val"></output>
+      </div>
+      <svg id="slots-chart" viewBox="0 0 560 240" role="img" aria-label="Aggregate tok/s versus slots"></svg>
+      <p class="fineprint" id="slots-chart-note"></p>
+    </div>
+  </div>
+</section>
+
+<!-- ========================================================== 6 · LESSONS -->
+<section id="sec-lessons" class="section">
+  <h2><span class="sec-no">6</span> What this teaches about specing hardware</h2>
+  <div class="lessons" id="lessons"></div>
+</section>
+
+<!-- ========================================================== 7 · METHOD -->
+<section id="sec-method" class="section">
+  <h2><span class="sec-no">7</span> Method, assumptions, sources</h2>
+  <div class="method-grid">
+    <div class="panel" id="method-panel">
+      <h3>How the numbers are made</h3>
+      <div id="method-body"></div>
+    </div>
+    <div class="panel" id="sources-panel">
+      <h3>Sources</h3>
+      <div id="sources-body"></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <p>
+    Built as a teaching instrument. Architecture from the official
+    <code>Qwen/Qwen4-35B-A3B</code> config; engine behaviour from the
+    <a href="https://github.com/jesdga95/basalt">Basalt</a> and
+    <a href="https://github.com/incoai/splash">Splash</a> sources and docs; measured runs from
+    Basalt's community benchmark table (Dec 2026) and the Unsloth / Apple / TechPowerUp spec pages.
+    Static site — view source, it's all here.
+  </p>
+</footer>
+
+<script src="model.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
